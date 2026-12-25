@@ -27,7 +27,6 @@ export interface PackageHealthItem {
 
 export interface SettingsResponse {
   scan_interval_seconds: number;
-  webhook_url: string;
   telegram_bot_token: string;
   telegram_chat_id: string;
 }

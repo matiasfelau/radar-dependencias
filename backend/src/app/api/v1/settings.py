@@ -9,7 +9,6 @@ from app.services.settings_service import (
     get_scan_interval_seconds,
     get_telegram_bot_token,
     get_telegram_chat_id,
-    get_webhook_url,
 )
 from app.services.telegram_notifier import send_telegram_message
 
@@ -23,7 +22,6 @@ def get_settings_snapshot(
 ) -> SettingsResponse:
     return SettingsResponse(
         scan_interval_seconds=get_scan_interval_seconds(db, default=43200),
-        webhook_url=get_webhook_url(db),
         telegram_bot_token=get_telegram_bot_token(db),
         telegram_chat_id=get_telegram_chat_id(db),
     )
@@ -38,9 +36,6 @@ def update_settings(
     if payload.scan_interval_seconds is not None:
         upsert_setting(db, "scan_interval_seconds", str(payload.scan_interval_seconds))
 
-    if payload.webhook_url is not None:
-        upsert_setting(db, "webhook_url", payload.webhook_url.strip())
-
     if payload.telegram_bot_token is not None:
         upsert_setting(db, "telegram_bot_token", payload.telegram_bot_token.strip())
 
@@ -51,7 +46,6 @@ def update_settings(
 
     return SettingsResponse(
         scan_interval_seconds=get_scan_interval_seconds(db, default=43200),
-        webhook_url=get_webhook_url(db),
         telegram_bot_token=get_telegram_bot_token(db),
         telegram_chat_id=get_telegram_chat_id(db),
     )

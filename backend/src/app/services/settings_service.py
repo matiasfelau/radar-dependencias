@@ -23,10 +23,6 @@ def get_scan_interval_seconds(db: Session, default: int = 43200) -> int:
     return parsed if parsed > 0 else default
 
 
-def get_webhook_url(db: Session) -> str | None:
-    return get_setting_value(db, "webhook_url")
-
-
 def get_telegram_bot_token(db: Session) -> str | None:
     db_value = get_setting_value(db, "telegram_bot_token")
     if db_value and db_value.strip():
