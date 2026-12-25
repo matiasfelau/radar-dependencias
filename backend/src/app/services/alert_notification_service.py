@@ -193,7 +193,7 @@ def _format_vulnerability_message(
     ]
 
     if finding.exploit_url:
-        lines.append(f"<b>Exploit:</b> {escape_telegram_html(finding.exploit_url)}")
+        lines.append(f"<b>Detalle:</b> {escape_telegram_html(finding.exploit_url)}")
 
     if finding.description:
         lines.extend(["", escape_telegram_html(finding.description)])
