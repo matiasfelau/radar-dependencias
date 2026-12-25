@@ -11,7 +11,8 @@ import app.models  # noqa: F401
 
 config = context.config
 
-if config.config_file_name is not None:
+# The app configures its own logging: alembic.ini only applies to the alembic command.
+if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name)
 
 settings = get_settings()

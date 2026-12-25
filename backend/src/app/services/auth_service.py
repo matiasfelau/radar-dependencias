@@ -119,7 +119,6 @@ def announce_admin_seed_password(db: Session) -> None:
 
     message = f"Default admin credentials -> username={DEFAULT_ADMIN_USERNAME} password={temp_password}"
     print(message, flush=True)
-    logger.warning(message)
 
 
 def authenticate_user(db: Session, username: str, password: str) -> User:
