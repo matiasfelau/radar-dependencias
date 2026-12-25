@@ -6,8 +6,13 @@ from dataclasses import dataclass
 
 import httpx
 
+from app.parsers.base import DependencyEcosystem
+
 OSV_QUERY_URL = "https://api.osv.dev/v1/query"
 VERSION_PREFIXES = ("===", "==", "~=", "!=", "<=", ">=", "<", ">", "^", "~")
+OSV_ECOSYSTEMS = {DependencyEcosystem.PYPI: "PyPI", DependencyEcosystem.NPM: "npm"}
+SEVERITY_LEVELS = {"LOW": "Low", "MODERATE": "Medium", "MEDIUM": "Medium", "HIGH": "High", "CRITICAL": "Critical"}
+SEVERITY_ORDER = ("Unknown", "Low", "Medium", "High", "Critical")
 logger = logging.getLogger(__name__)
 
 
@@ -33,13 +38,18 @@ def normalize_version_for_osv(version: str) -> str:
     return cleaned
 
 
-def query_osv(package_name: str, installed_version: str) -> list[OSVVulnerability]:
+def query_osv(
+    package_name: str,
+    installed_version: str,
+    ecosystem: str = DependencyEcosystem.PYPI,
+) -> list[OSVVulnerability] | None:
+    """Return the known vulnerabilities of a package version, or None if OSV could not be queried."""
     version = normalize_version_for_osv(installed_version)
     if not version:
         return []
 
-    # Use the PyPI ecosystem and normalize name to lowercase for OSV queries
-    payload = {"package": {"ecosystem": "PyPI", "name": package_name.lower()}, "version": version}
+    osv_ecosystem = OSV_ECOSYSTEMS[DependencyEcosystem(ecosystem)]
+    payload = {"package": {"ecosystem": osv_ecosystem, "name": package_name.lower()}, "version": version}
     try:
         logger.debug("OSV query payload for %s@%s: %s", package_name, installed_version, payload)
         with httpx.Client(timeout=15.0) as client:
@@ -47,14 +57,16 @@ def query_osv(package_name: str, installed_version: str) -> list[OSVVulnerabilit
             response.raise_for_status()
     except httpx.HTTPError as exc:
         logger.warning("OSV query failed for %s@%s: %s", package_name, installed_version, exc)
-        return []
+        return None
 
     body = response.json()
     vulns = body.get("vulns", []) if isinstance(body, dict) else []
     if not isinstance(vulns, list):
         return []
 
-    findings: list[OSVVulnerability] = []
+    # OSV may return the same CVE from several databases (e.g. GHSA and PYSEC), and not all of them
+    # include a severity: keep the most severe one.
+    findings_by_id: dict[str, OSVVulnerability] = {}
     for item in vulns:
         if not isinstance(item, dict):
             continue
@@ -101,10 +113,14 @@ def query_osv(package_name: str, installed_version: str) -> list[OSVVulnerabilit
                 if fixed_version:
                     break
 
-        findings.append(
-            OSVVulnerability(cve_id=cve_id, summary=summary, severity=severity, fixed_version=fixed_version)
+        finding = OSVVulnerability(
+            cve_id=cve_id, summary=summary, severity=severity, fixed_version=fixed_version
         )
+        previous = findings_by_id.get(cve_id)
+        if previous is None or _severity_rank(severity) > _severity_rank(previous.severity):
+            findings_by_id[cve_id] = finding
 
+    findings = list(findings_by_id.values())
     if findings:
         logger.debug(
             "OSV found %d vulnerabilities for %s@%s: %s",
@@ -115,6 +131,10 @@ def query_osv(package_name: str, installed_version: str) -> list[OSVVulnerabilit
         )
 
     return findings
+
+
+def _severity_rank(severity: str) -> int:
+    return SEVERITY_ORDER.index(severity)
 
 
 def _extract_severity(vuln: dict[str, object]) -> str:
@@ -140,9 +160,9 @@ def _extract_severity(vuln: dict[str, object]) -> str:
 
     database_specific = vuln.get("database_specific")
     if isinstance(database_specific, dict):
-        level = str(database_specific.get("severity", "")).strip().capitalize()
-        if level in {"Critical", "High", "Medium", "Low"}:
-            return level
+        level = str(database_specific.get("severity", "")).strip().upper()
+        if level in SEVERITY_LEVELS:
+            return SEVERITY_LEVELS[level]
 
     return "Unknown"
 
