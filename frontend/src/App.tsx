@@ -94,6 +94,7 @@ function App() {
   if (authStatus === 'force-password') {
     return (
       <LoginScreen
+        key="change-password"
         mode="change-password"
         onSubmitChangePassword={handlePasswordChange}
         loading={authLoading}
@@ -146,7 +147,7 @@ function Dashboard({ currentUser, onLogout }: DashboardProps) {
       <header className="mb-8 flex items-start justify-between gap-4">
         <div>
           <h1 className="text-4xl font-bold text-blue-700 mb-2">Dependency Radar</h1>
-          <p className="text-gray-600">Software Composition Analysis & Threat Intelligence</p>
+          <p className="text-gray-600">Software Composition Analysis</p>
           {currentUser && (
             <p className="mt-2 text-sm text-slate-500">
               Signed in as <span className="font-semibold text-slate-700">{currentUser.username}</span>
