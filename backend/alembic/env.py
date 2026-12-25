@@ -2,16 +2,17 @@ from __future__ import annotations
 
 from logging.config import fileConfig
 
-from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+import app.models  # noqa: F401
+from alembic import context
 from app.core.config import get_settings
 from app.db.base import Base
-import app.models  # noqa: F401
 
 config = context.config
 
-if config.config_file_name is not None:
+# The app configures its own logging: alembic.ini only applies to the alembic command.
+if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name)
 
 settings = get_settings()

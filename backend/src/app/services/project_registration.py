@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.models.dependency import Dependency
 from app.models.environment import Environment
 from app.models.project import Project
-from app.parsers.base import DependencyEcosystem, ParsedDependency
+from app.parsers.base import ParsedDependency
 from app.services.alert_notification_service import process_scan_notifications
 from app.services.self_monitoring import is_self_monitoring_project
 from app.services.vulnerability_scanner import scan_vulnerabilities
@@ -95,7 +95,8 @@ def register_dependency_snapshot(
     # The first CI/CD commit should already populate vulnerability alerts.
     # Keep the dependency snapshot response unchanged, but log the scan result.
     logger.info(
-        "Initial vulnerability scan after dependency snapshot: activated=%s resolved=%s scanned_pairs=%s telegram_vulnerabilities=%s telegram_updates=%s",
+        "Initial vulnerability scan after dependency snapshot: activated=%s resolved=%s"
+        " scanned_pairs=%s telegram_vulnerabilities=%s telegram_updates=%s",
         vulnerability_result.get("activated"),
         vulnerability_result.get("resolved"),
         vulnerability_result.get("scanned_pairs"),

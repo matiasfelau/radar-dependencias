@@ -1,358 +1,160 @@
 # Dependency Radar
 
-A comprehensive Software Composition Analysis (SCA) and Threat Intelligence system for monitoring software dependencies across development environments.
+[![CI](https://github.com/matiasfelau/radar-dependencias/actions/workflows/ci.yml/badge.svg)](https://github.com/matiasfelau/radar-dependencias/actions/workflows/ci.yml)
 
-## Architecture
+Registra las dependencias de tus proyectos, las compara con la base de vulnerabilidades [OSV](https://osv.dev) y avisa cuando aparece una nueva o hay una versión más reciente. Es una herramienta de análisis de composición de software (SCA) para Python y Node.js.
 
+Lo desarrollé como trabajo práctico de Seguridad e Integridad de la Información (Ingeniería en Informática, UADE, 2026).
+
+> **In English:** Software Composition Analysis tool for Python and Node.js projects. CI pipelines upload their `requirements.txt` or `package.json`; the service checks every dependency against OSV.dev on a schedule, tracks which vulnerabilities are active or resolved, and sends Telegram notifications. Built with FastAPI, PostgreSQL and React as a university project (UADE, Argentina, 2026).
+
+![Pantalla de alertas con las dependencias de ejemplo](docs/alertas.png)
+
+## Qué hace
+
+- **Inventario** por proyecto y ambiente (Dev, Staging y Production), actualizado desde el pipeline con una clave por proyecto.
+- **Escaneo** al registrar dependencias, cada 12 horas (configurable) y a pedido. Lo que OSV deja de informar pasa a resuelto; si OSV no responde, nada cambia de estado.
+- **Alertas** con la severidad más alta de cada paquete y la última versión publicada en PyPI o npm.
+- **Avisos por Telegram** de vulnerabilidades nuevas y actualizaciones disponibles, sin repetir los ya enviados.
+- **Auto-monitoreo:** el radar escanea sus propias dependencias.
+- **Usuarios** con contraseña temporal y administración desde la interfaz.
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+    ci["Pipeline de CI/CD"]
+    ui["Interfaz web<br/>React + TypeScript"]
+    subgraph backend["Backend"]
+        api["API<br/>FastAPI"]
+        sched["Tarea programada<br/>APScheduler"]
+        scan["Escáner"]
+    end
+    db[("PostgreSQL")]
+    osv["OSV.dev"]
+    reg["PyPI y npm"]
+    tg["Telegram"]
+
+    ci -- "requirements.txt o package.json" --> api
+    ui --> api
+    api --> scan
+    sched --> scan
+    api <--> db
+    scan <--> db
+    scan -- "vulnerabilidades" --> osv
+    api -- "última versión" --> reg
+    scan -- "avisos" --> tg
 ```
-dependency-radar/
-├── backend/          FastAPI + SQLAlchemy + APScheduler
-│   ├── src/app/
-│   │   ├── api/v1/       REST endpoints (projects, alerts, settings)
-│   │   ├── models/       SQLAlchemy ORM (Project, Environment, Dependency, Vulnerability, Setting)
-│   │   ├── services/     Business logic (scanning, webhooks, settings)
-│   │   ├── parsers/      Dependency file parsers (requirements.txt, package.json)
-│   │   └── core/         Config and logging
-│   ├── alembic/          Database migrations
-│   └── tests/            Unit tests
-│
-└── frontend/         React + Tailwind + Vite
-    ├── src/
-    │   ├── components/   Dashboard UI (Inventory, Alerts, Settings)
-    │   ├── services/     API client and hooks
-    │   └── main.tsx      Entry point
-    └── package.json
-```
 
-## Stack
+| Carpeta | Contenido |
+|---|---|
+| `backend/src/app/api` | Endpoints |
+| `backend/src/app/parsers` | Lectura de `requirements.txt` y `package.json` |
+| `backend/src/app/services` | Escaneo, consultas a OSV, PyPI y npm, avisos y usuarios |
+| `backend/alembic` | Migraciones |
+| `frontend/src` | Interfaz |
+| `examples` | Archivos con versiones vulnerables para probar |
 
-**Backend:**
-- Python 3.12+
-- FastAPI (async API)
-- PostgreSQL + SQLAlchemy 2
-- APScheduler (background tasks)
-- Alembic (migrations)
+## Cómo levantarlo
 
-**Frontend:**
-- React 18
-- TypeScript
-- Tailwind CSS
-- Vite (build tool)
-
-## Quick Start
-
-### Option 1: Docker Compose (Recommended)
+Con Docker:
 
 ```bash
-# Start all services
-docker-compose up -d
-
-# Services available at:
-# - Frontend: http://localhost:5173
-# - Backend API: http://localhost:8000
-# - pgAdmin (optional): http://localhost:5050 --with dev compose
-
-# Stop services
-docker-compose down
+docker compose up --build -d
+docker compose logs backend
 ```
 
-For development with hot-reload:
-```bash
-docker-compose -f docker-compose.dev.yml up -d
+En los logs aparece la contraseña temporal del usuario `admin`. La interfaz queda en http://localhost:5173 y pide cambiarla al entrar. La documentación de la API está en http://localhost:8000/docs.
+
+Para probarlo:
+
+1. En **Inventory**, creá un proyecto llamado `ejemplo` y copiá su API key.
+2. Registrá uno de los archivos de ejemplo (en PowerShell, usá `curl.exe`):
+
+   ```bash
+   curl http://localhost:8000/api/v1/projects/register -H "X-API-Key: LA_CLAVE" -F project_name=ejemplo -F environment=Production -F dependency_file=@examples/requirements.txt
+   ```
+
+3. Actualizá la página: las vulnerabilidades están en **Alerts**.
+
+Los avisos por Telegram son opcionales: el token del bot y el id del chat se cargan en **Settings** o en un `.env` copiado de `.env.example`.
+
+## Uso desde un pipeline
+
+Ejemplo con GitHub Actions, con la dirección del radar y la clave del proyecto guardadas como secretos:
+
+```yaml
+- name: Registrar dependencias
+  run: |
+    curl --fail-with-body "${{ secrets.RADAR_URL }}/api/v1/projects/register" \
+      -H "X-API-Key: ${{ secrets.RADAR_API_KEY }}" \
+      -F project_name=mi-app \
+      -F environment=Production \
+      -F dependency_file=@requirements.txt
 ```
 
-See [DOCKER.md](DOCKER.md) for complete Docker documentation.
+## API
 
-### Option 2: Manual Local Development
+Todo cuelga de `/api/v1`. Salvo el registro de dependencias, el login y `health`, los endpoints piden `Authorization: Bearer <token>`.
 
-#### Backend
+| Endpoint | Qué hace |
+|---|---|
+| `POST /projects/register` | Registra las dependencias de un proyecto y las escanea (`X-API-Key`) |
+| `GET /projects` · `POST /projects` | Lista el inventario · crea un proyecto y devuelve su clave |
+| `POST /projects/{nombre}/api-key/rotate` · `DELETE /projects/{nombre}` | Cambia la clave · borra el proyecto |
+| `GET /alerts/active` | Dependencias vulnerables o desactualizadas |
+| `POST /alerts/debug/scan` · `GET /alerts/debug/vulnerabilities` | Escanea ahora · detalle por CVE (solo administradores) |
+| `GET /settings` · `PUT /settings` · `POST /settings/test-telegram` | Intervalo de escaneo y Telegram |
+| `/auth/*` · `/admin/users` | Sesión y contraseña · usuarios (solo administradores) |
+| `GET /health` | Estado del servicio |
+
+## Desarrollo
+
+Con recarga en caliente:
 
 ```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+```
+
+Sin Docker para el backend y el frontend (Python 3.12, Node 22):
+
+```bash
+docker compose up -d postgres
+
 cd backend
-python -m venv .venv
-.venv\Scripts\activate
-python -m pip install -e .[dev]
 cp .env.example .env
-# Edit .env: DATABASE_URL pointing to PostgreSQL
-alembic upgrade head
+pip install -e ".[dev]"
 uvicorn app.main:app --reload
-```
 
-Backend available at `http://localhost:8000`
-
-#### Frontend
-
-```bash
-cd frontend
-npm install
+cd ../frontend
+npm ci
 npm run dev
 ```
 
-Frontend available at `http://localhost:5173`
-
-## API Endpoints
-
-- `POST /api/v1/projects/register` - Ingest dependencies from CI/CD
-- `GET /api/v1/projects` - List project inventory
-- `GET /api/v1/alerts/active` - Get active vulnerabilities
-- `GET /api/v1/settings` - Read scan settings
-- `PUT /api/v1/settings` - Update scan settings
-- `GET /api/v1/health` - Health check
-
-## Features
-
-### Ingestion (Pipeline-Driven)
-- Endpoint: `POST /api/v1/projects/register`
-- Accepts multipart upload of dependency files (requirements.txt, package.json)
-- Authentication via `X-API-Key` header
-- Creates or updates project + environment snapshot
-
-### Vulnerability Scanning
-- Background worker runs at configurable interval (default 12 hours)
-- Queries OSV.dev for known CVEs
-- Reconciles vulnerabilities: marks missing ones as Resolved
-- Supports exploit intelligence (simulated with extensible design)
-
-### Notifications
-- Webhook outbound for Production vulnerabilities with public exploits
-- Configurable retry strategy (exponential backoff)
-- Managed via API: `GET/PUT /api/v1/settings`
-
-### Dashboard
-- **Inventory**: Projects → Environments → Dependencies
-- **Alerts**: Sorted by exploit availability and severity
-- **Settings**: Configure scan interval and webhook URL
-
-## Database Schema
-
-- **Projects**: name, api_key, created_at
-- **Environments**: project_id, name (Dev/Staging/Production), updated_at
-- **Dependencies**: environment_id, package_name, installed_version
-- **Vulnerabilities**: cve_id, package_name, affected_version, severity, status, has_exploit, exploit_url
-- **Settings**: key-value configuration (scan_interval_seconds in seconds, webhook_url)
-
-## Parsers Supported
-
-- `requirements.txt` (Python)
-- `package.json` (Node.js)
-- Extensible design for `pom.xml` and others
-
-## MVP Usage Guide
-
-### 1. Dashboard Local
-
-Access at `http://localhost:5173` after running `npm run dev` in frontend/.
-
-**Tabs:**
-- **Inventory**: View all projects, their environments (Dev/Staging/Production), and dependency snapshots with timestamps.
-- **Alerts**: Real-time list of active vulnerabilities, sorted by exploit availability and severity. Click "Details" to see NVD link.
-- **Settings**: Configure scan interval (hours) and webhook URL for outbound notifications.
-
-### 2. DevOps Pipeline Integration
-
-#### GitHub Actions Example
-
-Create `.github/workflows/dependency-scan.yml`:
-
-```yaml
-name: Dependency Scan
-
-on:
-  push:
-    branches: [main, develop]
-  pull_request:
-
-jobs:
-  scan:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Send dependencies to Radar
-        run: |
-          curl -X POST "http://radar-backend:8000/api/v1/projects/register" \
-            -H "X-API-Key: ${{ secrets.RADAR_API_KEY }}" \
-            -F "project_name=${{ github.repository }}" \
-            -F "environment=Dev" \
-            -F "dependency_file=@requirements.txt"
-        env:
-          RADAR_API_KEY: ${{ secrets.RADAR_API_KEY }}
-```
-
-#### GitLab CI Example
-
-Create `.gitlab-ci.yml`:
-
-```yaml
-stages:
-  - scan
-
-dependency-scan:
-  stage: scan
-  image: curlimages/curl:latest
-  script:
-    - |
-      curl -X POST "${RADAR_URL}/api/v1/projects/register" \
-        -H "X-API-Key: ${RADAR_API_KEY}" \
-        -F "project_name=${CI_PROJECT_NAME}" \
-        -F "environment=${CI_ENVIRONMENT_NAME}" \
-        -F "dependency_file=@package.json"
-  variables:
-    RADAR_URL: "http://radar-backend:8000"
-  only:
-    - main
-    - develop
-```
-
-### 3. API Consumption Examples
-
-#### Register Dependencies
+Las migraciones se aplican al iniciar el backend. Estas son las comprobaciones que corre CI, además de levantar el compose:
 
 ```bash
-# Python project
-curl -X POST "http://localhost:8000/api/v1/projects/register" \
-  -H "X-API-Key: your-api-key" \
-  -F "project_name=payments-service" \
-  -F "environment=Production" \
-  -F "dependency_file=@requirements.txt"
-
-# Node.js project
-curl -X POST "http://localhost:8000/api/v1/projects/register" \
-  -H "X-API-Key: your-api-key" \
-  -F "project_name=frontend-app" \
-  -F "environment=Staging" \
-  -F "dependency_file=@package.json"
+cd backend && ruff check . && ruff format --check . && mypy src && pytest
+cd frontend && npm run build
 ```
 
-**Response:**
-```json
-{
-  "project_name": "payments-service",
-  "environment": "Production",
-  "dependencies_count": 42,
-  "updated_at": "2026-05-17T14:30:00Z"
-}
-```
+## Limitaciones
 
-#### Get Project Inventory
+Es un proyecto académico, pensado para correr en local. Antes de exponerlo habría que resolver:
 
-```bash
-curl "http://localhost:8000/api/v1/projects"
-```
+- **Permisos:** se guardan por usuario, pero la API solo distingue administradores.
+- **Sesiones:** no vencen; terminan al cerrar sesión.
+- **Contraseña temporal:** el cambio obligatorio lo exige la interfaz, no la API.
+- **Secretos:** las claves de los proyectos y el token de Telegram se guardan sin cifrar, y cualquier usuario con sesión puede leer el token en `GET /settings`.
+- **CORS:** acepta cualquier origen.
 
-**Response:**
-```json
-{
-  "total_projects": 2,
-  "projects": [
-    {
-      "name": "payments-service",
-      "environments": [
-        {
-          "name": "Production",
-          "updated_at": "2026-05-17T14:30:00Z",
-          "dependencies": [
-            {"package_name": "fastapi", "installed_version": "0.115.0"},
-            {"package_name": "sqlalchemy", "installed_version": "2.0.36"}
-          ]
-        }
-      ]
-    }
-  ]
-}
-```
+Y sobre los resultados:
 
-#### Get Active Alerts
+- Analiza las dependencias declaradas, no las transitivas. De un rango como `^1.2.0` toma `1.2.0`, aunque se haya instalado otra.
+- El indicador de exploit público sale de una lista fija de ejemplo, no de una fuente de inteligencia.
+- La interfaz muestra la severidad más alta de cada paquete; el detalle por CVE llega por Telegram o por la API.
+- Las vulnerabilidades se guardan por nombre y versión: si un paquete de PyPI y uno de npm coinciden en los dos, comparten las alertas.
 
-```bash
-curl "http://localhost:8000/api/v1/alerts/active"
-```
+## Licencia
 
-**Response:**
-```json
-{
-  "total": 1,
-  "items": [
-    {
-      "cve_id": "CVE-2021-44228",
-      "package_name": "log4j",
-      "affected_version": "2.14.1",
-      "severity": "Critical",
-      "description": "Apache Log4j2 remote code execution...",
-      "has_exploit": true,
-      "exploit_url": "https://nvd.nist.gov/vuln/detail/CVE-2021-44228",
-      "detected_at": "2026-05-17T12:00:00Z"
-    }
-  ]
-}
-```
-
-#### Update Scanner Settings
-
-```bash
-curl -X PUT "http://localhost:8000/api/v1/settings" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "scan_interval_seconds": 21600,
-    "webhook_url": "https://slack.com/api/webhooks/..."
-  }'
-```
-
-#### Health Check
-
-```bash
-curl "http://localhost:8000/api/v1/health"
-# {"status": "ok"}
-```
-
-### 4. Webhook Payload Example
-
-When a Production vulnerability with public exploit is detected:
-
-```json
-{
-  "event_type": "vulnerability.exploit.detected",
-  "detected_at": "2026-05-17T14:25:30Z",
-  "environment": "Production",
-  "cve_id": "CVE-2021-44228",
-  "package_name": "log4j",
-  "affected_version": "2.14.1",
-  "severity": "Critical",
-  "has_exploit": true,
-  "exploit_url": "https://nvd.nist.gov/vuln/detail/CVE-2021-44228",
-  "status": "Active"
-}
-```
-
-## Future Enhancements
-
-1. **Containerization**: Docker + Compose for reproducible local dev
-2. **Multi-format Support**: Add pom.xml, go.mod, Cargo.toml parsers
-3. **Real Threat Intelligence**: Integrate NVD, Packet Storm, GitHub Security Advisories
-4. **Trend Analytics**: Dashboard showing vulnerability remediation over time
-5. **Multi-tenant**: RBAC and project isolation
-6. **Compliance**: Generate SBOMs (SPDX format) and compliance reports
-
-## Development
-
-### Run Backend Tests
-```bash
-cd backend
-python -m pytest -q
-```
-
-### Lint
-```bash
-cd backend
-python -m ruff check src
-```
-
-### Build Frontend
-```bash
-cd frontend
-npm run build
-```
-
-## License
-
-MIT
+[MIT](LICENSE)

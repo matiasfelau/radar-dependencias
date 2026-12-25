@@ -14,7 +14,7 @@ from app.models.setting import Setting
 from app.services.npm_client import get_latest_npm_version, has_npm_update
 from app.services.pypi_client import get_latest_pypi_version, has_pypi_update
 from app.services.settings_management import upsert_setting
-from app.services.settings_service import get_telegram_chat_id, get_telegram_bot_token
+from app.services.settings_service import get_telegram_bot_token, get_telegram_chat_id
 from app.services.telegram_notifier import escape_telegram_html, send_telegram_message
 from app.services.vulnerability_scanner import NewVulnerabilityFinding
 
@@ -179,19 +179,21 @@ def _format_vulnerability_message(
     finding: NewVulnerabilityFinding,
     location: DependencyLocation,
 ) -> str:
+    project = f"{location.project_name} / {location.environment_name}"
+    package = f"{finding.package_name}@{finding.affected_version}"
     exploit_label = "Sí" if finding.has_exploit else "No"
     lines = [
         "🚨 <b>Nueva vulnerabilidad detectada</b>",
         "",
-        f"<b>Proyecto:</b> {escape_telegram_html(location.project_name)} / {escape_telegram_html(location.environment_name)}",
-        f"<b>Paquete:</b> {escape_telegram_html(finding.package_name)}@{escape_telegram_html(finding.affected_version)}",
+        f"<b>Proyecto:</b> {escape_telegram_html(project)}",
+        f"<b>Paquete:</b> {escape_telegram_html(package)}",
         f"<b>CVE:</b> {escape_telegram_html(finding.cve_id)}",
         f"<b>Severidad:</b> {escape_telegram_html(finding.severity)}",
         f"<b>Exploit público:</b> {exploit_label}",
     ]
 
     if finding.exploit_url:
-        lines.append(f"<b>Exploit:</b> {escape_telegram_html(finding.exploit_url)}")
+        lines.append(f"<b>Detalle:</b> {escape_telegram_html(finding.exploit_url)}")
 
     if finding.description:
         lines.extend(["", escape_telegram_html(finding.description)])
@@ -208,12 +210,14 @@ def _format_update_message(
     latest_version: str,
     dependency_source: str,
 ) -> str:
+    project = f"{project_name} / {environment_name}"
+    package = f"{package_name}@{installed_version}"
     return "\n".join(
         [
             "📦 <b>Actualización disponible</b>",
             "",
-            f"<b>Proyecto:</b> {escape_telegram_html(project_name)} / {escape_telegram_html(environment_name)}",
-            f"<b>Paquete:</b> {escape_telegram_html(package_name)}@{escape_telegram_html(installed_version)}",
+            f"<b>Proyecto:</b> {escape_telegram_html(project)}",
+            f"<b>Paquete:</b> {escape_telegram_html(package)}",
             f"<b>Última versión:</b> {escape_telegram_html(latest_version)}",
             f"<b>Origen:</b> {escape_telegram_html(dependency_source)}",
         ]
@@ -227,10 +231,7 @@ def _build_update_key(
     installed_version: str,
     latest_version: str,
 ) -> str:
-    return (
-        f"{project_name}/{environment_name}/"
-        f"{package_name}@{installed_version}->{latest_version}"
-    )
+    return f"{project_name}/{environment_name}/{package_name}@{installed_version}->{latest_version}"
 
 
 def _load_notified_update_keys(db: Session) -> set[str]:

@@ -4,7 +4,6 @@ import { apiClient } from '../services/apiClient'
 export function Settings({ data, onRefresh }: any) {
   const [intervalValue, setIntervalValue] = useState((data?.scan_interval_seconds || 43200).toString())
   const [intervalUnit, setIntervalUnit] = useState('seconds')
-  const [webhookUrl, setWebhookUrl] = useState(data?.webhook_url || '')
   const [telegramBotToken, setTelegramBotToken] = useState(data?.telegram_bot_token || '')
   const [telegramChatId, setTelegramChatId] = useState(data?.telegram_chat_id || '')
   const [saving, setSaving] = useState(false)
@@ -32,7 +31,6 @@ export function Settings({ data, onRefresh }: any) {
     try {
       await apiClient.updateSettings({
         scan_interval_seconds: convertToSeconds(),
-        webhook_url: webhookUrl,
         telegram_bot_token: telegramBotToken,
         telegram_chat_id: telegramChatId,
       })
@@ -48,7 +46,6 @@ export function Settings({ data, onRefresh }: any) {
     try {
       await apiClient.updateSettings({
         scan_interval_seconds: convertToSeconds(),
-        webhook_url: webhookUrl,
         telegram_bot_token: telegramBotToken,
         telegram_chat_id: telegramChatId,
       })
@@ -90,16 +87,6 @@ export function Settings({ data, onRefresh }: any) {
           <div className="text-xs text-gray-500 mt-1">Current: {formatIntervalDisplay()}</div>
         </div>
         <div>
-          <label className="block text-sm font-medium mb-1">Webhook URL</label>
-          <input
-            type="url"
-            value={webhookUrl}
-            onChange={(e) => setWebhookUrl(e.target.value)}
-            placeholder="https://example.com/webhooks"
-            className="w-full px-3 py-2 border rounded"
-          />
-        </div>
-        <div>
           <label className="block text-sm font-medium mb-1">Telegram Bot Token</label>
           <input
             type="password"
@@ -119,7 +106,7 @@ export function Settings({ data, onRefresh }: any) {
             className="w-full px-3 py-2 border rounded"
           />
           <div className="text-xs text-gray-500 mt-1">
-            Usa el id del grupo tal como aparece en getUpdates (ej. -5169712985).
+            Usa el id del grupo tal como aparece en getUpdates (ej. -1001234567890).
           </div>
           <button
             type="button"

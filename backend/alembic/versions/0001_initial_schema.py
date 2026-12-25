@@ -7,8 +7,9 @@ Create Date: 2026-05-16 00:00:00
 
 from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
+
+from alembic import op
 
 revision: str = "0001_initial_schema"
 down_revision: str | None = None
@@ -39,7 +40,9 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("name", sa.String(length=255), nullable=False),
         sa.Column("api_key", sa.String(length=128), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("api_key"),
         sa.UniqueConstraint("name"),
@@ -68,7 +71,9 @@ def upgrade() -> None:
         sa.Column("has_exploit", sa.Boolean(), nullable=False, server_default=sa.false()),
         sa.Column("exploit_url", sa.String(length=512), nullable=True),
         sa.Column("status", vulnerability_status, nullable=False),
-        sa.Column("detected_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "detected_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint(
             "cve_id",
@@ -77,10 +82,17 @@ def upgrade() -> None:
             name="uq_vulnerability_cve_package_version",
         ),
     )
-    op.create_index(op.f("ix_vulnerabilities_affected_version"), "vulnerabilities", ["affected_version"], unique=False)
+    op.create_index(
+        op.f("ix_vulnerabilities_affected_version"),
+        "vulnerabilities",
+        ["affected_version"],
+        unique=False,
+    )
     op.create_index(op.f("ix_vulnerabilities_cve_id"), "vulnerabilities", ["cve_id"], unique=False)
     op.create_index(op.f("ix_vulnerabilities_id"), "vulnerabilities", ["id"], unique=False)
-    op.create_index(op.f("ix_vulnerabilities_package_name"), "vulnerabilities", ["package_name"], unique=False)
+    op.create_index(
+        op.f("ix_vulnerabilities_package_name"), "vulnerabilities", ["package_name"], unique=False
+    )
     op.create_index(op.f("ix_vulnerabilities_status"), "vulnerabilities", ["status"], unique=False)
 
     op.create_table(
@@ -88,7 +100,9 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("project_id", sa.Integer(), nullable=False),
         sa.Column("name", sa.String(length=32), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.ForeignKeyConstraint(["project_id"], ["projects.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("project_id", "name", name="uq_environment_project_name"),
@@ -103,11 +117,20 @@ def upgrade() -> None:
         sa.Column("installed_version", sa.String(length=128), nullable=False),
         sa.ForeignKeyConstraint(["environment_id"], ["environments.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("environment_id", "package_name", name="uq_dependency_environment_package"),
+        sa.UniqueConstraint(
+            "environment_id", "package_name", name="uq_dependency_environment_package"
+        ),
     )
     op.create_index(op.f("ix_dependencies_id"), "dependencies", ["id"], unique=False)
-    op.create_index(op.f("ix_dependencies_installed_version"), "dependencies", ["installed_version"], unique=False)
-    op.create_index(op.f("ix_dependencies_package_name"), "dependencies", ["package_name"], unique=False)
+    op.create_index(
+        op.f("ix_dependencies_installed_version"),
+        "dependencies",
+        ["installed_version"],
+        unique=False,
+    )
+    op.create_index(
+        op.f("ix_dependencies_package_name"), "dependencies", ["package_name"], unique=False
+    )
 
     op.execute(
         sa.text(

@@ -1,14 +1,14 @@
 [build-system]
-requires = ["hatchling>=1.24.2"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
 name = "dependency-radar-backend"
-version = "0.1.0"
+version = "1.0.0"
 description = "Dependency Radar backend service"
-readme = "README.md"
 requires-python = ">=3.12"
-authors = [{ name = "Dependency Radar Team" }]
+license = "MIT"
+authors = [{ name = "Matías Felau" }]
 dependencies = [
   "fastapi>=0.115.0",
   "uvicorn[standard]>=0.30.6",
@@ -45,9 +45,16 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
 
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Form", "fastapi.Header"]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true
 warn_unused_ignores = true
 warn_redundant_casts = true
 warn_return_any = true
+
+[[tool.mypy.overrides]]
+module = "apscheduler.*"
+ignore_missing_imports = true

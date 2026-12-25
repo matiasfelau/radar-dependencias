@@ -6,10 +6,14 @@ class DummySession:
         return None
 
     def add(self, *_args, **_kwargs):
-        raise AssertionError("register_dependency_snapshot should not add a project when it is missing")
+        raise AssertionError(
+            "register_dependency_snapshot should not add a project when it is missing"
+        )
 
     def flush(self, *_args, **_kwargs):
-        raise AssertionError("register_dependency_snapshot should not flush when the project is missing")
+        raise AssertionError(
+            "register_dependency_snapshot should not flush when the project is missing"
+        )
 
 
 def test_register_dependency_snapshot_requires_existing_project() -> None:
