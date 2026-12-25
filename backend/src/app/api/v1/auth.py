@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.models.user import User
 from app.schemas.auth import (
     AuthUserResponse,
     ChangePasswordRequest,
@@ -36,35 +37,43 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse
 @router.post("/logout", summary="Logout and revoke current session")
 def logout(
     db: Session = Depends(get_db),
-    current_user=Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
     authorization: str | None = Header(default=None, alias="Authorization"),
 ) -> dict[str, str]:
     if not authorization:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing authorization token")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing authorization token"
+        )
     token = authorization.removeprefix("Bearer ").strip()
     revoke_session(db, token)
     return {"status": "ok"}
 
 
 @router.get("/me", response_model=AuthUserResponse, summary="Get current user")
-def me(current_user=Depends(get_current_user)) -> AuthUserResponse:
+def me(current_user: User = Depends(get_current_user)) -> AuthUserResponse:
     return AuthUserResponse(**user_to_response(current_user))
 
 
-@router.post("/change-password", response_model=AuthUserResponse, summary="Change the current password")
+@router.post(
+    "/change-password", response_model=AuthUserResponse, summary="Change the current password"
+)
 def change_current_password(
     payload: ChangePasswordRequest,
     db: Session = Depends(get_db),
-    current_user=Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> AuthUserResponse:
     if not current_user.must_change_password and not payload.current_password:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is required")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is required"
+        )
 
     if not current_user.must_change_password:
         from app.services.auth_service import verify_password
 
         if not verify_password(payload.current_password or "", current_user.password_hash):
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid current password")
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid current password"
+            )
 
     updated = change_password(db, current_user, payload.new_password)
     return AuthUserResponse(**user_to_response(updated))

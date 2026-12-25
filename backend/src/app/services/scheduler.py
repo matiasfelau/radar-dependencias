@@ -58,14 +58,18 @@ def _scan_job(state: ScanScheduler) -> None:
             state.current_interval_seconds = new_interval
             logger.info("Rescheduled scan job with interval=%s seconds", new_interval)
 
-        logger.info("Running scheduled vulnerability scan (interval=%s seconds)", state.current_interval_seconds)
+        logger.info(
+            "Running scheduled vulnerability scan (interval=%s seconds)",
+            state.current_interval_seconds,
+        )
         result = scan_vulnerabilities(db)
         notification_result = process_scan_notifications(
             db,
             new_findings=result.get("new_findings", []),
         )
         logger.info(
-            "Scheduled vulnerability scan finished: activated=%s resolved=%s scanned_pairs=%s telegram_vulnerabilities=%s telegram_updates=%s",
+            "Scheduled vulnerability scan finished: activated=%s resolved=%s"
+            " scanned_pairs=%s telegram_vulnerabilities=%s telegram_updates=%s",
             result.get("activated"),
             result.get("resolved"),
             result.get("scanned_pairs"),

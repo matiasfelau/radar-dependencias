@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.auth import (
-    AuthUserResponse,
     CreateUserRequest,
     CreateUserResponse,
     ResetPasswordResponse,
@@ -18,7 +17,6 @@ from app.schemas.auth import (
 )
 from app.services.auth_service import (
     create_user,
-    parse_permissions,
     require_admin_user,
     reset_user_password,
     update_user_permissions,
@@ -30,7 +28,9 @@ logger = logging.getLogger(__name__)
 
 
 @router.get("/users", response_model=list[UserSummaryResponse], summary="List users")
-def list_users(db: Session = Depends(get_db), _admin=Depends(require_admin_user)) -> list[UserSummaryResponse]:
+def list_users(
+    db: Session = Depends(get_db), _admin: User = Depends(require_admin_user)
+) -> list[UserSummaryResponse]:
     users = db.scalars(select(User).order_by(User.username)).all()
     return [UserSummaryResponse(**user_summary_to_response(user)) for user in users]
 
@@ -39,19 +39,23 @@ def list_users(db: Session = Depends(get_db), _admin=Depends(require_admin_user)
 def create_new_user(
     payload: CreateUserRequest,
     db: Session = Depends(get_db),
-    _admin=Depends(require_admin_user),
+    _admin: User = Depends(require_admin_user),
 ) -> CreateUserResponse:
     user, temp_password = create_user(db, payload.username, payload.is_admin, payload.permissions)
     logger.info("Created user %s (admin=%s)", user.username, user.is_admin)
-    return CreateUserResponse(user=UserSummaryResponse(**user_summary_to_response(user)), temp_password=temp_password)
+    return CreateUserResponse(
+        user=UserSummaryResponse(**user_summary_to_response(user)), temp_password=temp_password
+    )
 
 
-@router.patch("/users/{user_id}", response_model=UserSummaryResponse, summary="Update user permissions")
+@router.patch(
+    "/users/{user_id}", response_model=UserSummaryResponse, summary="Update user permissions"
+)
 def update_existing_user(
     user_id: int,
     payload: UpdateUserRequest,
     db: Session = Depends(get_db),
-    _admin=Depends(require_admin_user),
+    _admin: User = Depends(require_admin_user),
 ) -> UserSummaryResponse:
     user = db.scalar(select(User).where(User.id == user_id))
     if user is None:
@@ -61,11 +65,15 @@ def update_existing_user(
     return UserSummaryResponse(**user_summary_to_response(updated))
 
 
-@router.post("/users/{user_id}/reset-password", response_model=ResetPasswordResponse, summary="Reset user password")
+@router.post(
+    "/users/{user_id}/reset-password",
+    response_model=ResetPasswordResponse,
+    summary="Reset user password",
+)
 def reset_password(
     user_id: int,
     db: Session = Depends(get_db),
-    _admin=Depends(require_admin_user),
+    _admin: User = Depends(require_admin_user),
 ) -> ResetPasswordResponse:
     user = db.scalar(select(User).where(User.id == user_id))
     if user is None:

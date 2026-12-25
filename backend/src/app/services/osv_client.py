@@ -11,7 +11,13 @@ from app.parsers.base import DependencyEcosystem
 OSV_QUERY_URL = "https://api.osv.dev/v1/query"
 VERSION_PREFIXES = ("===", "==", "~=", "!=", "<=", ">=", "<", ">", "^", "~")
 OSV_ECOSYSTEMS = {DependencyEcosystem.PYPI: "PyPI", DependencyEcosystem.NPM: "npm"}
-SEVERITY_LEVELS = {"LOW": "Low", "MODERATE": "Medium", "MEDIUM": "Medium", "HIGH": "High", "CRITICAL": "Critical"}
+SEVERITY_LEVELS = {
+    "LOW": "Low",
+    "MODERATE": "Medium",
+    "MEDIUM": "Medium",
+    "HIGH": "High",
+    "CRITICAL": "Critical",
+}
 SEVERITY_ORDER = ("Unknown", "Low", "Medium", "High", "Critical")
 logger = logging.getLogger(__name__)
 
@@ -43,13 +49,16 @@ def query_osv(
     installed_version: str,
     ecosystem: str = DependencyEcosystem.PYPI,
 ) -> list[OSVVulnerability] | None:
-    """Return the known vulnerabilities of a package version, or None if OSV could not be queried."""
+    """Return the vulnerabilities of a package version, or None if OSV could not be queried."""
     version = normalize_version_for_osv(installed_version)
     if not version:
         return []
 
     osv_ecosystem = OSV_ECOSYSTEMS[DependencyEcosystem(ecosystem)]
-    payload = {"package": {"ecosystem": osv_ecosystem, "name": package_name.lower()}, "version": version}
+    payload = {
+        "package": {"ecosystem": osv_ecosystem, "name": package_name.lower()},
+        "version": version,
+    }
     try:
         logger.debug("OSV query payload for %s@%s: %s", package_name, installed_version, payload)
         with httpx.Client(timeout=15.0) as client:
@@ -189,7 +198,7 @@ def _severity_from_cvss_vector(vector: str) -> str:
     i = {"N": 0.0, "L": 0.22, "H": 0.56}.get(metrics.get("I", ""))
     a = {"N": 0.0, "L": 0.22, "H": 0.56}.get(metrics.get("A", ""))
 
-    if None in {av, ac, pr, ui, c, i, a}:
+    if av is None or ac is None or pr is None or ui is None or c is None or i is None or a is None:
         return "Unknown"
 
     exploitability = 8.22 * av * ac * pr * ui

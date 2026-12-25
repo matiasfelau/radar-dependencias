@@ -1,5 +1,6 @@
 import logging
 from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import and_, select
@@ -9,22 +10,25 @@ from app.db.session import get_db
 from app.models.dependency import Dependency
 from app.models.environment import Environment
 from app.models.project import Project
+from app.models.user import User
 from app.models.vulnerability import SeverityLevel, Vulnerability, VulnerabilityStatus
 from app.schemas.projects import ActiveAlertItem, ActiveAlertsResponse
+from app.services.alert_notification_service import process_scan_notifications
 from app.services.auth_service import get_current_user, require_admin_user
 from app.services.npm_client import get_latest_npm_version, has_npm_update
 from app.services.pypi_client import get_latest_pypi_version, has_pypi_update
-from app.services.alert_notification_service import process_scan_notifications
 from app.services.vulnerability_scanner import scan_vulnerabilities
 
 router = APIRouter(prefix="/alerts")
 logger = logging.getLogger(__name__)
 
 
-@router.get("/active", response_model=ActiveAlertsResponse, summary="List active vulnerability alerts")
+@router.get(
+    "/active", response_model=ActiveAlertsResponse, summary="List active vulnerability alerts"
+)
 def list_active_alerts(
     db: Session = Depends(get_db),
-    _current_user=Depends(get_current_user),
+    _current_user: User = Depends(get_current_user),
 ) -> ActiveAlertsResponse:
     records = db.execute(
         select(Dependency, Project.name, Environment.name, Environment.updated_at, Vulnerability)
@@ -38,16 +42,25 @@ def list_active_alerts(
                 Vulnerability.status == VulnerabilityStatus.ACTIVE,
             ),
         )
-        .order_by(Project.name, Environment.name, Dependency.package_name, Dependency.installed_version)
+        .order_by(
+            Project.name, Environment.name, Dependency.package_name, Dependency.installed_version
+        )
     ).all()
-    
+
     logger.debug("Query returned %d rows total from alerts JOIN", len(records))
     for dep, proj, env, _, vuln in records:
         if vuln is not None:
-            logger.debug("  Row: %s@%s in %s/%s has CVE %s", dep.package_name, dep.installed_version, proj, env, vuln.cve_id)
+            logger.debug(
+                "  Row: %s@%s in %s/%s has CVE %s",
+                dep.package_name,
+                dep.installed_version,
+                proj,
+                env,
+                vuln.cve_id,
+            )
 
     latest_version_cache: dict[tuple[str, str], str | None] = {}
-    aggregated: dict[tuple[str, str, str, str], dict[str, object]] = {}
+    aggregated: dict[tuple[str, str, str, str], dict[str, Any]] = {}
     severity_rank = {
         SeverityLevel.UNKNOWN.value: 0,
         SeverityLevel.LOW.value: 1,
@@ -56,15 +69,30 @@ def list_active_alerts(
         SeverityLevel.CRITICAL.value: 4,
     }
 
-    for dependency, project_name, environment_name, environment_updated_at, vulnerability in records:
-        key = (project_name, environment_name, dependency.package_name, dependency.installed_version)
+    for (
+        dependency,
+        project_name,
+        environment_name,
+        environment_updated_at,
+        vulnerability,
+    ) in records:
+        key = (
+            project_name,
+            environment_name,
+            dependency.package_name,
+            dependency.installed_version,
+        )
         if key not in aggregated:
             cache_key = (dependency.ecosystem, dependency.package_name)
             if cache_key not in latest_version_cache:
                 if dependency.ecosystem == "npm":
-                    latest_version_cache[cache_key] = get_latest_npm_version(dependency.package_name)
+                    latest_version_cache[cache_key] = get_latest_npm_version(
+                        dependency.package_name
+                    )
                 else:
-                    latest_version_cache[cache_key] = get_latest_pypi_version(dependency.package_name)
+                    latest_version_cache[cache_key] = get_latest_pypi_version(
+                        dependency.package_name
+                    )
 
             latest_version = latest_version_cache[cache_key]
             has_update = (
@@ -88,9 +116,22 @@ def list_active_alerts(
         entry = aggregated[key]
         if vulnerability is not None:
             entry["has_vulnerability"] = True
-            current_severity = vulnerability.severity.value if vulnerability.severity else SeverityLevel.UNKNOWN.value
-            logger.debug("Setting has_vulnerability=True for %s@%s (CVE: %s, severity: %s)", dependency.package_name, dependency.installed_version, vulnerability.cve_id, current_severity)
-            if entry["max_severity"] is None or severity_rank[current_severity] > severity_rank[str(entry["max_severity"])]:
+            current_severity = (
+                vulnerability.severity.value
+                if vulnerability.severity
+                else SeverityLevel.UNKNOWN.value
+            )
+            logger.debug(
+                "Setting has_vulnerability=True for %s@%s (CVE: %s, severity: %s)",
+                dependency.package_name,
+                dependency.installed_version,
+                vulnerability.cve_id,
+                current_severity,
+            )
+            if (
+                entry["max_severity"] is None
+                or severity_rank[current_severity] > severity_rank[str(entry["max_severity"])]
+            ):
                 entry["max_severity"] = current_severity
             detected_at = getattr(vulnerability, "detected_at", None)
             if isinstance(detected_at, datetime):
@@ -131,7 +172,7 @@ def list_active_alerts(
 @router.post("/debug/scan", summary="Manually trigger vulnerability scan (debug only)")
 def debug_trigger_scan(
     db: Session = Depends(get_db),
-    _current_user=Depends(get_current_user),
+    _current_user: User = Depends(get_current_user),
 ) -> dict[str, int]:
     """Manually execute the vulnerability scanner and Telegram notifications."""
     result = scan_vulnerabilities(db)
@@ -140,7 +181,8 @@ def debug_trigger_scan(
         new_findings=result.get("new_findings", []),
     )
     logger.info(
-        "Manual vulnerability scan triggered from API: activated=%s resolved=%s scanned_pairs=%s telegram_vulnerabilities=%s telegram_updates=%s",
+        "Manual vulnerability scan triggered from API: activated=%s resolved=%s"
+        " scanned_pairs=%s telegram_vulnerabilities=%s telegram_updates=%s",
         result.get("activated"),
         result.get("resolved"),
         result.get("scanned_pairs"),
@@ -159,17 +201,18 @@ def debug_trigger_scan(
 @router.get("/debug/vulnerabilities", summary="Debug: List all vulnerabilities in database")
 def debug_list_vulnerabilities(
     db: Session = Depends(get_db),
-    _admin=Depends(require_admin_user),
+    _admin: User = Depends(require_admin_user),
 ) -> dict[str, object]:
     """
     Show all vulnerabilities currently in the database.
     Useful for debugging why vulnerabilities aren't appearing in alerts.
     """
     vulns = db.scalars(
-        select(Vulnerability)
-        .order_by(Vulnerability.package_name, Vulnerability.affected_version, Vulnerability.cve_id)
+        select(Vulnerability).order_by(
+            Vulnerability.package_name, Vulnerability.affected_version, Vulnerability.cve_id
+        )
     ).all()
-    
+
     result = {
         "total": len(vulns),
         "vulnerabilities": [
@@ -182,9 +225,15 @@ def debug_list_vulnerabilities(
                 "detected_at": v.detected_at.isoformat() if v.detected_at else None,
             }
             for v in vulns
-        ]
+        ],
     }
     logger.debug("Debug endpoint: Found %d vulnerabilities in database", len(vulns))
     for v in vulns:
-        logger.debug("  CVE: %s for %s@%s (status=%s)", v.cve_id, v.package_name, v.affected_version, v.status.value if v.status else None)
+        logger.debug(
+            "  CVE: %s for %s@%s (status=%s)",
+            v.cve_id,
+            v.package_name,
+            v.affected_version,
+            v.status.value if v.status else None,
+        )
     return result

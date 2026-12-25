@@ -47,7 +47,7 @@ class RequirementsTxtParser(DependencyParser):
         try:
             req = Requirement(candidate)
             version = self._pick_version(req.specifier)
-            # Extras (requests[socks]) are dropped: OSV and PyPI identify the package by its base name.
+            # OSV and PyPI identify the package by its base name, without extras.
             return req.name.lower(), version or "unspecified"
         except InvalidRequirement:
             return self._fallback_extract(candidate)

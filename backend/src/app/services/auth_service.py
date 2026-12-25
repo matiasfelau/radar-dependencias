@@ -5,7 +5,7 @@ import hmac
 import logging
 import secrets
 from datetime import UTC, datetime
-from typing import Final
+from typing import Any, Final
 
 from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy import select
@@ -20,7 +20,13 @@ logger = logging.getLogger(__name__)
 
 PBKDF2_ITERATIONS: Final = 390_000
 DEFAULT_ADMIN_USERNAME: Final = "admin"
-DEFAULT_ADMIN_PERMISSIONS: Final = ["view_dashboard", "manage_projects", "manage_settings", "manage_users", "run_scans"]
+DEFAULT_ADMIN_PERMISSIONS: Final = [
+    "view_dashboard",
+    "manage_projects",
+    "manage_settings",
+    "manage_users",
+    "run_scans",
+]
 ADMIN_TEMP_PASSWORD_KEY: Final = "admin_seed_temp_password"
 
 
@@ -32,7 +38,11 @@ def normalize_permissions(permissions: list[str]) -> str:
 def parse_permissions(raw_permissions: str) -> list[str]:
     if not raw_permissions.strip():
         return []
-    return [permission for permission in (part.strip() for part in raw_permissions.split(",")) if permission]
+    return [
+        permission
+        for permission in (part.strip() for part in raw_permissions.split(","))
+        if permission
+    ]
 
 
 def hash_password(password: str, salt: bytes | None = None) -> str:
@@ -43,7 +53,7 @@ def hash_password(password: str, salt: bytes | None = None) -> str:
 
 def verify_password(password: str, password_hash: str) -> bool:
     try:
-      algorithm, iterations_text, salt_hex, hash_hex = password_hash.split("$", 3)
+        algorithm, iterations_text, salt_hex, hash_hex = password_hash.split("$", 3)
     except ValueError:
         return False
 
@@ -61,7 +71,7 @@ def verify_password(password: str, password_hash: str) -> bool:
     return hmac.compare_digest(derived, expected_hash)
 
 
-def user_to_response(user: User) -> dict[str, object]:
+def user_to_response(user: User) -> dict[str, Any]:
     return {
         "id": user.id,
         "username": user.username,
@@ -71,14 +81,16 @@ def user_to_response(user: User) -> dict[str, object]:
     }
 
 
-def user_summary_to_response(user: User) -> dict[str, object]:
+def user_summary_to_response(user: User) -> dict[str, Any]:
     return {
         "id": user.id,
         "username": user.username,
         "is_admin": user.is_admin,
         "permissions": parse_permissions(user.permissions),
         "must_change_password": user.must_change_password,
-        "created_at": user.created_at.isoformat() if isinstance(user.created_at, datetime) else datetime.now(UTC).isoformat(),
+        "created_at": user.created_at.isoformat()
+        if isinstance(user.created_at, datetime)
+        else datetime.now(UTC).isoformat(),
     }
 
 
@@ -117,14 +129,18 @@ def announce_admin_seed_password(db: Session) -> None:
     if not temp_password:
         return
 
-    message = f"Default admin credentials -> username={DEFAULT_ADMIN_USERNAME} password={temp_password}"
+    message = (
+        f"Default admin credentials -> username={DEFAULT_ADMIN_USERNAME} password={temp_password}"
+    )
     print(message, flush=True)
 
 
 def authenticate_user(db: Session, username: str, password: str) -> User:
     user = db.scalar(select(User).where(User.username == username.strip()))
     if user is None or not verify_password(password, user.password_hash):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password"
+        )
     return user
 
 
@@ -147,15 +163,21 @@ def get_current_user(
     db: Session = Depends(get_db),
 ) -> User:
     if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing authorization token")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing authorization token"
+        )
 
     token = authorization.removeprefix("Bearer ").strip()
     if not token:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing authorization token")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing authorization token"
+        )
 
     session = db.scalar(select(AuthSession).where(AuthSession.token == token))
     if session is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session"
+        )
 
     user = db.scalar(select(User).where(User.id == session.user_id))
     if user is None:
@@ -166,7 +188,9 @@ def get_current_user(
 
 def require_admin_user(current_user: User = Depends(get_current_user)) -> User:
     if not current_user.is_admin:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin permissions required")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Admin permissions required"
+        )
     return current_user
 
 
@@ -205,7 +229,9 @@ def create_user(
     return user, temp_password
 
 
-def update_user_permissions(db: Session, user: User, is_admin: bool, permissions: list[str]) -> User:
+def update_user_permissions(
+    db: Session, user: User, is_admin: bool, permissions: list[str]
+) -> User:
     user.is_admin = is_admin
     user.permissions = normalize_permissions(permissions)
     db.commit()
@@ -226,7 +252,3 @@ def _get_setting_value(db: Session, key: str) -> str | None:
     from app.services.settings_service import get_setting_value
 
     return get_setting_value(db, key)
-
-
-def _has_admin_seed_password(db: Session) -> bool:
-    return _get_setting_value(db, ADMIN_TEMP_PASSWORD_KEY) is not None

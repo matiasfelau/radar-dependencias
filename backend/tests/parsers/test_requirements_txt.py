@@ -25,7 +25,9 @@ def test_requirements_parser_handles_extras_and_unspecified() -> None:
 
     result = RequirementsTxtParser().parse(content)
 
-    assert ("pydantic", "unspecified") in [(item.package_name, item.installed_version) for item in result]
+    assert ("pydantic", "unspecified") in [
+        (item.package_name, item.installed_version) for item in result
+    ]
     assert ("requests", "2.32.3") in [
         (item.package_name, item.installed_version) for item in result
     ]

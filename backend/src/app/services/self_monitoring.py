@@ -46,7 +46,9 @@ def seed_self_monitoring_projects(db: Session) -> None:
     else:
         logger.warning("Self-monitoring backend dependencies were not found")
 
-    frontend_dependencies = _collect_frontend_dependencies(repo_root / "frontend" / "package-lock.json")
+    frontend_dependencies = _collect_frontend_dependencies(
+        repo_root / "frontend" / "package-lock.json"
+    )
     if frontend_dependencies:
         project_snapshots.append((FRONTEND_PROJECT_NAME, frontend_dependencies))
     else:
@@ -64,7 +66,8 @@ def seed_self_monitoring_projects(db: Session) -> None:
         new_findings=scan_result.get("new_findings", []),
     )
     logger.info(
-        "Self-monitoring scan completed: activated=%s resolved=%s scanned_pairs=%s telegram_vulnerabilities=%s telegram_updates=%s",
+        "Self-monitoring scan completed: activated=%s resolved=%s"
+        " scanned_pairs=%s telegram_vulnerabilities=%s telegram_updates=%s",
         scan_result.get("activated"),
         scan_result.get("resolved"),
         scan_result.get("scanned_pairs"),
@@ -73,7 +76,9 @@ def seed_self_monitoring_projects(db: Session) -> None:
     )
 
 
-def _upsert_project_snapshot(db: Session, project_name: str, dependencies: list[ParsedDependency]) -> None:
+def _upsert_project_snapshot(
+    db: Session, project_name: str, dependencies: list[ParsedDependency]
+) -> None:
     project = db.scalar(select(Project).where(Project.name == project_name))
     if project is None:
         project = Project(name=project_name, api_key=secrets.token_urlsafe(32))

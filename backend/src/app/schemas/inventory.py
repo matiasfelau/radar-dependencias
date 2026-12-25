@@ -1,6 +1,6 @@
-from pydantic import BaseModel
-from typing import List
 from datetime import datetime
+
+from pydantic import BaseModel
 
 
 class InventoryDependency(BaseModel):
@@ -11,15 +11,15 @@ class InventoryDependency(BaseModel):
 class InventoryEnvironment(BaseModel):
     name: str
     updated_at: datetime | None
-    dependencies: List[InventoryDependency]
+    dependencies: list[InventoryDependency]
 
 
 class InventoryProject(BaseModel):
     name: str
     is_internal: bool = False
-    environments: List[InventoryEnvironment]
+    environments: list[InventoryEnvironment]
 
 
 class ProjectsInventoryResponse(BaseModel):
     total_projects: int
-    projects: List[InventoryProject]
+    projects: list[InventoryProject]

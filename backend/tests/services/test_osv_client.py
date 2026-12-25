@@ -18,7 +18,9 @@ def _mock_osv(monkeypatch: pytest.MonkeyPatch, status_code: int, vulns: list[dic
 
     def fake_post(self: httpx.Client, url: str, json: dict) -> httpx.Response:
         payloads.append(json)
-        return httpx.Response(status_code, json={"vulns": vulns}, request=httpx.Request("POST", url))
+        return httpx.Response(
+            status_code, json={"vulns": vulns}, request=httpx.Request("POST", url)
+        )
 
     monkeypatch.setattr(httpx.Client, "post", fake_post)
     return payloads
@@ -36,7 +38,9 @@ def test_query_osv_uses_the_ecosystem_of_the_dependency(monkeypatch: pytest.Monk
     ]
 
 
-def test_query_osv_keeps_the_highest_severity_of_a_repeated_cve(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_query_osv_keeps_the_highest_severity_of_a_repeated_cve(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     ghsa = {
         "id": "GHSA-8c5j-9r9f-c6w8",
         "aliases": ["CVE-2021-45116"],
@@ -58,7 +62,9 @@ def test_query_osv_maps_moderate_to_medium(monkeypatch: pytest.MonkeyPatch) -> N
         [
             {
                 "id": "GHSA-cpwx-vrp4-4pq7",
-                "severity": [{"type": "CVSS_V4", "score": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:P/VC:H/VI:H/VA:H"}],
+                "severity": [
+                    {"type": "CVSS_V4", "score": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:P/VC:H/VI:H/VA:H"}
+                ],
                 "database_specific": {"severity": "MODERATE"},
             }
         ],

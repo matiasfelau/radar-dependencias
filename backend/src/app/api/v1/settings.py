@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.models.user import User
 from app.schemas.settings import SettingsResponse, SettingsUpdateRequest, TelegramTestResponse
 from app.services.auth_service import get_current_user
 from app.services.settings_management import upsert_setting
@@ -18,7 +19,7 @@ router = APIRouter(prefix="/settings")
 @router.get("", response_model=SettingsResponse, summary="Get scanner settings")
 def get_settings_snapshot(
     db: Session = Depends(get_db),
-    _current_user=Depends(get_current_user),
+    _current_user: User = Depends(get_current_user),
 ) -> SettingsResponse:
     return SettingsResponse(
         scan_interval_seconds=get_scan_interval_seconds(db, default=43200),
@@ -31,7 +32,7 @@ def get_settings_snapshot(
 def update_settings(
     payload: SettingsUpdateRequest,
     db: Session = Depends(get_db),
-    _current_user=Depends(get_current_user),
+    _current_user: User = Depends(get_current_user),
 ) -> SettingsResponse:
     if payload.scan_interval_seconds is not None:
         upsert_setting(db, "scan_interval_seconds", str(payload.scan_interval_seconds))
@@ -51,10 +52,12 @@ def update_settings(
     )
 
 
-@router.post("/test-telegram", response_model=TelegramTestResponse, summary="Send a Telegram test message")
+@router.post(
+    "/test-telegram", response_model=TelegramTestResponse, summary="Send a Telegram test message"
+)
 def test_telegram(
     db: Session = Depends(get_db),
-    _current_user=Depends(get_current_user),
+    _current_user: User = Depends(get_current_user),
 ) -> TelegramTestResponse:
     bot_token = get_telegram_bot_token(db)
     chat_id = get_telegram_chat_id(db)
@@ -72,7 +75,9 @@ def test_telegram(
     if not sent:
         raise HTTPException(
             status_code=502,
-            detail="Telegram rechazó el mensaje. Revisa token, chat id y que el bot esté en el grupo.",
+            detail=(
+                "Telegram rechazó el mensaje. Revisa token, chat id y que el bot esté en el grupo."
+            ),
         )
 
     return TelegramTestResponse(ok=True, detail="Mensaje de prueba enviado.")
