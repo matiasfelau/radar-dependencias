@@ -159,6 +159,7 @@ def list_active_alerts(
     items.sort(
         key=lambda item: (
             not item.has_vulnerability,
+            -severity_rank[item.max_severity or SeverityLevel.UNKNOWN.value],
             not item.has_update,
             item.updated_at,
         ),
